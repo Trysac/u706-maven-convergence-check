@@ -7,10 +7,61 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class TreeParserTest {
+
+  /** Printed by maven-dependency-plugin 3.7.0 for a real project. */
+  private static final String REAL_TREE =
+      """
+      org.example:app:jar:1.0
+      +- commons-beanutils:commons-beanutils:jar:1.9.4:compile
+      |  \\- commons-logging:commons-logging:jar:1.2:compile
+      +- org.apache.httpcomponents:httpclient:jar:4.5.13:compile
+      |  +- (commons-logging:commons-logging:jar:1.2:compile - omitted for duplicate)
+      |  \\- (commons-codec:commons-codec:jar:1.11:compile - omitted for conflict with 1.15)
+      \\- commons-codec:commons-codec:jar:1.15:compile (scope not updated to compile)
+      """;
+
+  @Test
+  void readsOmittedNodesPrintedInsideParentheses() {
+    TreeParseResult result = TreeParser.parse(REAL_TREE);
+    assertEquals(7, result.allNodes().size());
+    DependencyNode codec = result.allNodes().get(5);
+    assertEquals("1.11", codec.dependency().version());
+    assertEquals("compile", codec.dependency().scope());
+    assertEquals("1.15", codec.winnerVersion());
+
+    List<Conflict> conflicts = new ConvergenceChecker().check(result);
+    assertEquals(1, conflicts.size());
+    assertEquals("commons-codec", conflicts.get(0).artifactId());
+    assertEquals("1.15", conflicts.get(0).selected());
+    assertEquals(Conflict.Severity.UPGRADE, conflicts.get(0).severity());
+  }
+
+  @Test
+  void readsCombinedReasons() {
+    TreeParseResult result =
+        TreeParser.parse(
+            """
+            g:app:jar:1.0
+            +- (g:a:jar:1.0:compile - version managed from 0.9; omitted for duplicate)
+            +- (g:b:jar:1.0:compile - omitted for conflict with 2.0; scope updated from test)
+            \\- (g:app:jar:1.0:compile - omitted for cycle)
+            """);
+    assertEquals("duplicate", result.allNodes().get(1).omissionType());
+    assertEquals("2.0", result.allNodes().get(2).winnerVersion());
+    assertEquals("cycle", result.allNodes().get(3).omissionType());
+  }
+
+  @Test
+  void rejectsTextAfterTheCoordinate() {
+    TreeParseException e =
+        assertThrows(TreeParseException.class, () -> TreeParser.parse("g:a:jar:1.0 garbage"));
+    assertEquals("line 1: cannot parse dependency", e.getMessage());
+  }
 
   @Test
   void parsesSimpleTreeWithoutPrefix() {

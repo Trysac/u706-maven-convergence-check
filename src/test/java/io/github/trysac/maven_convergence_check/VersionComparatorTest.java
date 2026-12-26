@@ -28,16 +28,27 @@ class VersionComparatorTest {
   @Test
   void mixedSegments() {
     assertTrue(VersionComparator.compare("2.0.1", "2.0.10") < 0);
-    assertTrue(VersionComparator.compare("1.0.0", "1.0") > 0);
+    assertTrue(VersionComparator.compare("1.0.0", "1.0") == 0);
   }
 
   @Test
   void remainingQualifierRanks() {
     assertTrue(VersionComparator.compare("1.0-milestone", "1.0-rc") < 0);
-    assertTrue(VersionComparator.compare("1.0-sp", "1.0-final") < 0);
-    assertTrue(VersionComparator.compare("1.0-final", "1.0-ga") < 0);
-    assertTrue(VersionComparator.compare("1.0-ga", "1.0-release") < 0);
-    assertTrue(VersionComparator.compare("1.0-release", "1.0-zzz") < 0);
+    assertTrue(VersionComparator.compare("1.0-final", "1.0-sp") < 0);
+    assertTrue(VersionComparator.compare("1.0-sp", "1.0-zzz") < 0);
+  }
+
+  @Test
+  void releaseWordsTrailingZerosAndAliasesFollowMaven() {
+    assertTrue(VersionComparator.compare("1", "1.0.0") == 0);
+    assertTrue(VersionComparator.compare("1.0.Final", "1.0") == 0);
+    assertTrue(VersionComparator.compare("1.0-ga", "1.0-release") == 0);
+    assertTrue(VersionComparator.compare("1.0-SNAPSHOT", "1") < 0);
+    assertTrue(VersionComparator.compare("1.0-cr1", "1.0-rc1") == 0);
+    assertTrue(VersionComparator.compare("1.0-a1", "1.0-alpha1") == 0);
+    assertTrue(VersionComparator.compare("1.0-b1", "1.0-m1") < 0);
+    assertTrue(VersionComparator.compare("1.0-m2", "1.0-milestone2") == 0);
+    assertTrue(VersionComparator.compare("1.0-m", "1.0") > 0);
   }
 
   @Test

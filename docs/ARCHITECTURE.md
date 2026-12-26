@@ -4,7 +4,7 @@
 
 ## Components
 
-- **TreeParser** – Public static parser for the text output. It accepts lines with or without `[INFO] `, computes depth from `|`, `+` and `\` connectors, and reads `omitted for conflict with X` and `omitted for duplicate`. It returns a package-private `TreeParseResult` containing the root and all `DependencyNode`s.
+- **TreeParser** – Public static parser for the text output. It accepts lines with or without `[INFO] `, computes depth from `|`, `+` and `\` connectors, and reads `omitted for conflict with X`, `omitted for duplicate` and `omitted for cycle`, including nodes that Maven prints inside parentheses. It returns a `TreeParseResult` containing the root and all `DependencyNode`s.
 - **DependencyNode / Dependency** – Package-private tree node and immutable coordinate (`groupId`, `artifactId`, `version`, `type`, `classifier`, `scope`). A node stores its line number, omitted flag/type, conflict winner version and parent/children.
 - **ConvergenceChecker** – Public checker. It groups nodes by `groupId:artifactId`, skips groups with one distinct version, selects the winner, computes severity and formats paths.
 - **Conflict** – Public immutable conflict: sorted versions, selected version, `UPGRADE`/`DOWNGRADE`, and paths by version. `pathsForVersion(String)` returns an empty list for an unknown version.
@@ -33,4 +33,4 @@ For each `groupId:artifactId`, all distinct versions are collected. If more than
 ## Design decisions
 
 - No external dependencies; parsing and JSON generation are hand-written.
-- Public types are `TreeParser`, `ConvergenceChecker`, `Conflict`, `TreeParseException` and `Main`; `TreeParseResult`, `Dependency`, `DependencyNode`, `VersionComparator` and `IgnoreRule` are package-private. Because `TreeParseResult` is package-private, external library callers cannot use the declared `TreeParser.parse`/`ConvergenceChecker.check` signatures directly; the command-line jar is the supported external entry point.
+- Public types are `TreeParser`, `ConvergenceChecker`, `Conflict`, `TreeParseException`, `TreeParseResult` and `Main`; `Dependency`, `DependencyNode`, `VersionComparator` and `IgnoreRule` are package-private. `TreeParseResult` has no public accessors: callers pass it from `TreeParser.parse` to `ConvergenceChecker.check`.

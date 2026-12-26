@@ -46,8 +46,8 @@ java -jar target/maven-convergence-check-0.1.0.jar --ignore 'org.example:*' tree
 - `2`: invalid arguments, input read error, or tree parse error.
 
 **Public API**
-- `io.github.trysac.maven_convergence_check.TreeParser.parse(String)` returns a package-private `TreeParseResult`; null input throws `NullPointerException`; an unreadable line throws `TreeParseException` with message `line N: cannot parse dependency`.
-- `io.github.trysac.maven_convergence_check.ConvergenceChecker.check(TreeParseResult)` returns `List<Conflict>` sorted by `groupId:artifactId`. Because `TreeParseResult` is package-private, external code cannot call these two methods with their declared types; the packaged command-line `Main` is the useful external entry point.
+- `io.github.trysac.maven_convergence_check.TreeParser.parse(String)` returns a `TreeParseResult` to pass to `ConvergenceChecker`; null input throws `NullPointerException`; an unreadable line throws `TreeParseException` with message `line N: cannot parse dependency`.
+- `io.github.trysac.maven_convergence_check.ConvergenceChecker.check(TreeParseResult)` returns `List<Conflict>` sorted by `groupId:artifactId`.
 - `Conflict` exposes `groupId()`, `artifactId()`, `versions()`, `selected()`, `severity()`, `pathsForVersion(String)` and `describe()`. `Severity` is `UPGRADE` when the selected version is the newest, otherwise `DOWNGRADE`; `pathsForVersion` returns an empty list for an unknown version.
 - `TreeParseException` extends `IllegalArgumentException` and exposes `lineNumber()`.
 
@@ -56,7 +56,7 @@ java -jar target/maven-convergence-check-0.1.0.jar --ignore 'org.example:*' tree
 - The parser reads only `mvn dependency:tree -Dverbose` text, with or without the `[INFO] ` prefix. It does not resolve artifacts, download dependencies, edit a POM, or run as a Maven plugin.
 - The whole input is read into memory; there is no size limit or timeout.
 - A duplicate of the same version is not a conflict.
-- The parser reads `omitted for conflict with X` and `omitted for duplicate` markers.
+- The parser reads the `omitted for conflict with X`, `omitted for duplicate` and `omitted for cycle` markers. Versions compare with Maven's ordering of numbers and qualifiers; trailing zeros and `final`, `ga` and `release` do not count.
 
 ### Example report
 

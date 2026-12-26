@@ -5,9 +5,14 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Parses the text output of {@code mvn dependency:tree -Dverbose}. */
 public final class TreeParser {
+
+  private static final Pattern CONFLICT_WINNER =
+      Pattern.compile("omitted for conflict with ([^\\s;)]+)", Pattern.CASE_INSENSITIVE);
 
   private TreeParser() {}
 
@@ -113,14 +118,15 @@ public final class TreeParser {
     }
     String coordinateAndReason = stripped.substring(coordinateStart).trim();
 
-    int parenIdx = coordinateAndReason.indexOf('(');
-    String coordinatePart;
-    String reasonPart = null;
-    if (parenIdx >= 0) {
-      coordinatePart = coordinateAndReason.substring(0, parenIdx).trim();
-      reasonPart = coordinateAndReason.substring(parenIdx).trim();
-    } else {
-      coordinatePart = coordinateAndReason;
+    // Maven prints an omitted node inside parentheses: "(g:a:jar:1.0:compile - omitted for ...)".
+    if (coordinateAndReason.startsWith("(")) {
+      coordinateAndReason = coordinateAndReason.substring(1);
+    }
+    int end = coordinateAndReason.indexOf(' ');
+    String coordinatePart = end < 0 ? coordinateAndReason : coordinateAndReason.substring(0, end);
+    String reasonPart = end < 0 ? null : coordinateAndReason.substring(end).trim();
+    if (reasonPart != null && !reasonPart.startsWith("(") && !reasonPart.startsWith("-")) {
+      throw new TreeParseException(lineNumber);
     }
 
     Dependency dep;
@@ -138,18 +144,16 @@ public final class TreeParser {
       if (reasonLower.contains("omitted for conflict")) {
         omitted = true;
         omissionType = "conflict";
-        int withIdx = reasonLower.indexOf("with");
-        if (withIdx >= 0) {
-          String version = reasonPart.substring(withIdx + "with".length()).trim();
-          // remove trailing parentheses
-          if (version.endsWith(")")) {
-            version = version.substring(0, version.length() - 1);
-          }
-          winnerVersion = version;
+        Matcher winner = CONFLICT_WINNER.matcher(reasonPart);
+        if (winner.find()) {
+          winnerVersion = winner.group(1);
         }
       } else if (reasonLower.contains("omitted for duplicate")) {
         omitted = true;
         omissionType = "duplicate";
+      } else if (reasonLower.contains("omitted for cycle")) {
+        omitted = true;
+        omissionType = "cycle";
       }
     }
     return new ParsedLine(depth, dep, omitted, omissionType, winnerVersion);

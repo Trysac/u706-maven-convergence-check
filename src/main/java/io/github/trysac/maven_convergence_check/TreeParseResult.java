@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Result of parsing a dependency tree. */
-final class TreeParseResult {
+/** Result of parsing a dependency tree; pass it to {@link ConvergenceChecker#check}. */
+public final class TreeParseResult {
   private final DependencyNode root;
   private final List<DependencyNode> allNodes;
 

@@ -52,10 +52,32 @@ final class VersionComparator {
             && version.charAt(i) != '_') {
           i++;
         }
-        tokens.add(Token.qualifier(version.substring(start, i).toLowerCase(Locale.ROOT)));
+        boolean digitFollows = i < version.length() && Character.isDigit(version.charAt(i));
+        String word = version.substring(start, i).toLowerCase(Locale.ROOT);
+        dropTrailingNulls(tokens);
+        tokens.add(Token.qualifier(canonical(word, digitFollows)));
       }
     }
+    dropTrailingNulls(tokens);
     return tokens;
+  }
+
+  /** Maven treats trailing zeros and release words as absent: 1, 1.0 and 1.0.Final are equal. */
+  private static void dropTrailingNulls(List<Token> tokens) {
+    while (tokens.size() > 1 && tokens.get(tokens.size() - 1).isNull()) {
+      tokens.remove(tokens.size() - 1);
+    }
+  }
+
+  private static String canonical(String word, boolean digitFollows) {
+    return switch (word) {
+      case "final", "ga", "release" -> "";
+      case "cr" -> "rc";
+      case "a" -> digitFollows ? "alpha" : word;
+      case "b" -> digitFollows ? "beta" : word;
+      case "m" -> digitFollows ? "milestone" : word;
+      default -> word;
+    };
   }
 
   private static String normalizeNumeric(String digits) {
@@ -67,6 +89,8 @@ final class VersionComparator {
   }
 
   private record Token(String numeric, String qualifier) {
+    private static final int UNKNOWN_RANK = 7;
+
     static Token numeric(String value) {
       return new Token(value, null);
     }
@@ -77,6 +101,10 @@ final class VersionComparator {
 
     static Token missing() {
       return new Token(null, "");
+    }
+
+    boolean isNull() {
+      return "0".equals(numeric) || "".equals(qualifier);
     }
 
     int compareTo(Token other) {
@@ -95,7 +123,7 @@ final class VersionComparator {
       if (rankA != rankB) {
         return Integer.compare(rankA, rankB);
       }
-      if (rankA == 10) {
+      if (rankA == UNKNOWN_RANK) {
         return qualifier.compareTo(other.qualifier);
       }
       return 0;
@@ -117,10 +145,7 @@ final class VersionComparator {
         case "snapshot" -> 4;
         case "" -> 5;
         case "sp" -> 6;
-        case "final" -> 7;
-        case "ga" -> 8;
-        case "release" -> 9;
-        default -> 10;
+        default -> UNKNOWN_RANK;
       };
     }
   }

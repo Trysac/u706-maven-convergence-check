@@ -9,7 +9,7 @@ final class DependencyNode {
   private final Dependency dependency;
   private final int lineNumber;
   private final boolean omitted;
-  private final String omissionType; // "conflict", "duplicate", or null
+  private final String omissionType; // "conflict", "duplicate", "cycle", or null
   private final String winnerVersion; // from "omitted for conflict with X"
   private final List<DependencyNode> children = new ArrayList<>();
   private DependencyNode parent;

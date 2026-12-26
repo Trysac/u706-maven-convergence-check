@@ -35,7 +35,7 @@ public final class ConvergenceChecker {
       String selected = info.determineSelected();
       String newest = info.newestVersion();
       Conflict.Severity severity =
-          VersionComparator.compare(selected, newest) == 0
+          VersionComparator.compare(selected, newest) >= 0
               ? Conflict.Severity.UPGRADE
               : Conflict.Severity.DOWNGRADE;
       Map<String, List<String>> pathsByVersion = new LinkedHashMap<>();
