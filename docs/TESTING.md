@@ -3,32 +3,26 @@
 ## Running
 
 ```sh
-mvn test                  # JUnit 5 and jqwik tests, with a JaCoCo report in target/site/jacoco/
-java scripts/Check.java   # every gate, as CI and the factory run it
+mvn test
 ```
+
+The tests are JUnit 5 tests in `src/test/java/io/github/trysac/maven_convergence_check/` and run on the JUnit Platform.
 
 ## Policy
 
-- Line coverage of the library (measured by JaCoCo) must stay at or above 80 %; the gate fails
-  below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`assertThrows`) and their messages.
-- Property tests (jqwik `@Property`) state invariants such as idempotence or round trips.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+- Tests use JUnit 5 and assert returned values, thrown exceptions and, where relevant, exception messages.
+- Tree input is inline text in the test classes; no network or external service is used.
+- `MainTest` uses `@TempDir` for files and builds a temporary jar from the compiled classes to run `java -jar` as a separate process.
+- Each test is deterministic and does not depend on test order.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Tag the test class or method
-  with `@Tag("conformance")`; Surefire excludes the tag unless `scripts/Check.java` runs with
-  `FABRICA_CI=1`, while the lint gate always compiles it. The CI `conformance` job sets
-  `FABRICA_CI=1` and runs the full suite. Tools are installed by the optional
-  `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned SHA-256), and
-  tests skip cleanly (`Assumptions.assumeTrue`) when their tool is missing.
+There are no separate test tiers or tags. All tests run under `mvn test`. Process-level coverage is in `MainTest`; the remaining tests call the parser, checker, comparator and ignore rule directly.
 
 ## Layout
 
-Tests live in `src/test/java/` in the library's package, one `*Test.java` class per area.
-Fixtures and golden files go in `src/test/resources/fixtures/`.
+- `TreeParserTest.java`: parses trees with and without `[INFO] `, indentation, `omitted for conflict with X`, `omitted for duplicate`, classifier/scope coordinates, and parse errors (`TreeParseException` messages and line numbers, null input).
+- `ConvergenceCheckerTest.java`: detects conflicts, ignores duplicates, chooses `UPGRADE`/`DOWNGRADE`, selects the winner from conflict markers or depth, sorts conflicts, produces paths, `describe()` text and empty paths for unknown versions.
+- `VersionComparatorTest.java`: numeric segments, `SNAPSHOT` vs release, qualifier order, long numeric segments and distinct unknown qualifiers.
+- `IgnoreRuleTest.java`: `*` and `?` wildcards, exact matches, escaped regex characters and invalid rules.
+- `MainTest.java`: text and JSON output, `--format text|json`, `--ignore`, stdin/file input, argument errors, read errors, parse errors and process tests that build a jar and run `java -jar`.

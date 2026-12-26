@@ -1,31 +1,36 @@
 # Architecture
 
-## Purpose
+`maven-convergence-check` is a Java library and command-line tool that parses the verbose output of `mvn dependency:tree` and reports version conflicts.
 
-`io.github.trysac:maven-convergence-check` is a small, dependency-free Java library: Checks Maven dependency convergence from the dependency tree and explains each conflict with every path that leads to it
+## Components
 
-## Shape
+- **TreeParser** – Public static parser for the text output. It accepts lines with or without `[INFO] `, computes depth from `|`, `+` and `\` connectors, and reads `omitted for conflict with X`, `omitted for duplicate` and `omitted for cycle`, including nodes that Maven prints inside parentheses. It returns a `TreeParseResult` containing the root and all `DependencyNode`s.
+- **DependencyNode / Dependency** – Package-private tree node and immutable coordinate (`groupId`, `artifactId`, `version`, `type`, `classifier`, `scope`). A node stores its line number, omitted flag/type, conflict winner version and parent/children.
+- **ConvergenceChecker** – Public checker. It groups nodes by `groupId:artifactId`, skips groups with one distinct version, selects the winner, computes severity and formats paths.
+- **Conflict** – Public immutable conflict: sorted versions, selected version, `UPGRADE`/`DOWNGRADE`, and paths by version. `pathsForVersion(String)` returns an empty list for an unknown version.
+- **VersionComparator** – Package-private comparator. Numeric segments compare by value after leading-zero normalization; known qualifiers rank `alpha`, `beta`, `milestone`, `rc`, `snapshot`, empty, `sp`, `final`, `ga`, `release`; numeric segments rank above qualifiers; unknown qualifiers compare lexicographically.
+- **IgnoreRule** – Package-private glob matcher for `groupId:artifactId`, translating `*` to `.*`, `?` to `.` and escaping other regex characters.
+- **Main** – Public command-line entry point. It reads one file or stdin, supports `--format text|json` and repeatable `--ignore`, writes to stdout/stderr, and returns exit code 0/1/2.
 
-```text
-caller code --> package io.github.trysac.maven_convergence_check (src/main/java)
-                    |
-                    +-- final classes with static, pure functions; no I/O, no global mutable state
-                    +-- package-private helpers (optional)
-```
+## Parsing
 
-- **Public API**: every `public` class and member of the package. Package-private classes may
-  change without a major version.
-- **Errors**: invalid input throws an `IllegalArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `@throws`; null arguments throw `NullPointerException`.
-  The library never prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept an `InputStream`, a `Reader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
+- Lines are split on line terminators; blank lines are skipped.
+- The optional `[INFO] ` prefix is stripped.
+- Indentation depth is `connectorPosition / 3 + 1`; the coordinate starts after `-` and spaces following the connector.
+- A parenthesized reason is interpreted for omission metadata.
+- A line with 4, 5 or 6 colon-separated coordinate parts is accepted; otherwise `TreeParseException` is thrown with `line N: cannot parse dependency`.
+- The tree must have exactly one root; indentation must match the current stack.
 
-## Quality contract
+## Conflict detection
 
-`scripts/Check.java` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+For each `groupId:artifactId`, all distinct versions are collected. If more than one version exists:
+- The selected version is the first node's `winnerVersion` from an `omitted for conflict with X` marker, if any; otherwise the shallowest non-omitted node; otherwise the shallowest node; otherwise the first version.
+- The newest version is found with `VersionComparator`.
+- If the selected version equals the newest, severity is `UPGRADE`; otherwise `DOWNGRADE`.
+- Paths are generated for each version by walking from each node to the root and joining `artifactId:version` with ` -> `; the selected version gets ` (selected)`.
+- Conflicts are sorted by `groupId:artifactId`.
 
-## Decisions
+## Design decisions
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+- No external dependencies; parsing and JSON generation are hand-written.
+- Public types are `TreeParser`, `ConvergenceChecker`, `Conflict`, `TreeParseException`, `TreeParseResult` and `Main`; `Dependency`, `DependencyNode`, `VersionComparator` and `IgnoreRule` are package-private. `TreeParseResult` has no public accessors: callers pass it from `TreeParser.parse` to `ConvergenceChecker.check`.
