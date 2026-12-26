@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added Maven dependency convergence checker: parses verbose dependency trees, detects version conflicts with paths and severity, supports ignore rules, and provides text/JSON CLI output.
 - Initial project structure from the factory utility template.

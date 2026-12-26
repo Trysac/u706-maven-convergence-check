@@ -1,53 +1,96 @@
 # maven-convergence-check
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Checks Maven dependency convergence from the dependency tree and explains each conflict with every path that leads to it.
+
 [![CI](https://github.com/Trysac/u706-maven-convergence-check/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u706-maven-convergence-check/actions/workflows/ci.yml)
 
-Checks Maven dependency convergence from the dependency tree and explains each conflict with every path that leads to it
+## Overview
 
-## Problem
+Maven selects the nearest dependency version, but the verbose tree is needed to see which paths requested other versions. `maven-convergence-check` parses the text output of `mvn dependency:tree -Dverbose` and reports each `groupId:artifactId` that appears with more than one version. It shows the selected version, whether that selection is `UPGRADE` or `DOWNGRADE` relative to the newest version, and every root-to-node path for each version.
 
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
+## Installation
 
-## Install
+The package is not published. Build from the repository:
 
-Maven coordinates `io.github.trysac:maven-convergence-check`. Until it is published to Maven Central, build
-it from a release tag with `mvn install`, then declare:
-
-```xml
-<dependency>
-  <groupId>io.github.trysac</groupId>
-  <artifactId>maven-convergence-check</artifactId>
-  <version>0.1.0</version>
-</dependency>
+```bash
+git clone https://github.com/Trysac/u706-maven-convergence-check.git
+cd u706-maven-convergence-check
+mvn package
 ```
 
-Requires Java 21 or newer. No dependencies outside the standard library.
+This produces `target/maven-convergence-check-0.1.0.jar`.
 
 ## Usage
 
-```java
-import io.github.trysac.maven_convergence_check.Text;
+```bash
+# Build and run against a saved verbose tree
+mvn -q package
+mvn -q dependency:tree -Dverbose -DoutputFile=tree.txt
+java -jar target/maven-convergence-check-0.1.0.jar tree.txt
 
-// normalize trims surrounding whitespace and lower-cases the text.
-String name = Text.normalize("  Hello World "); // "hello world"
+# JSON output
+java -jar target/maven-convergence-check-0.1.0.jar --format json tree.txt
 
-// Blank input is rejected explicitly instead of returning an empty string.
-Text.normalize("   "); // throws BlankInputException ("input is blank")
+# Ignore a group with a wildcard
+java -jar target/maven-convergence-check-0.1.0.jar --ignore 'org.example:*' tree.txt
 ```
 
-## Documentation
+**Command-line options**
+- `inputFile` (positional): file to read as UTF-8. If omitted, reads standard input. At most one input file.
+- `--format text|json`: output format, default `text`. JSON key order is `conflicts`, then `groupId`, `artifactId`, `versions`, `selected`, `severity`, `paths`.
+- `--ignore group:artifact`: repeatable. `*` matches any sequence and `?` matches one character; the rule must contain one `:`.
 
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
+**Exit status**
+- `0`: no conflicts, or every conflict was ignored.
+- `1`: at least one conflict was reported.
+- `2`: invalid arguments, input read error, or tree parse error.
+
+**Public API**
+- `io.github.trysac.maven_convergence_check.TreeParser.parse(String)` returns a package-private `TreeParseResult`; null input throws `NullPointerException`; an unreadable line throws `TreeParseException` with message `line N: cannot parse dependency`.
+- `io.github.trysac.maven_convergence_check.ConvergenceChecker.check(TreeParseResult)` returns `List<Conflict>` sorted by `groupId:artifactId`. Because `TreeParseResult` is package-private, external code cannot call these two methods with their declared types; the packaged command-line `Main` is the useful external entry point.
+- `Conflict` exposes `groupId()`, `artifactId()`, `versions()`, `selected()`, `severity()`, `pathsForVersion(String)` and `describe()`. `Severity` is `UPGRADE` when the selected version is the newest, otherwise `DOWNGRADE`; `pathsForVersion` returns an empty list for an unknown version.
+- `TreeParseException` extends `IllegalArgumentException` and exposes `lineNumber()`.
+
+**Errors and limits**
+- Empty or blank input is a parse error (`line 1`). A second root, mismatched indentation, or a coordinate with fewer than 4 or more than 6 colon-separated parts is a parse error.
+- The parser reads only `mvn dependency:tree -Dverbose` text, with or without the `[INFO] ` prefix. It does not resolve artifacts, download dependencies, edit a POM, or run as a Maven plugin.
+- The whole input is read into memory; there is no size limit or timeout.
+- A duplicate of the same version is not a conflict.
+- The parser reads `omitted for conflict with X` and `omitted for duplicate` markers.
+
+### Example report
+
+For a tree with both `core:1.0` and `core:2.0` requested, the text report is:
+
+```
+Conflict: org.example:core
+  Versions: 1.0, 2.0
+  Selected: 1.0 (DOWNGRADE)
+  Paths:
+    - app:1.0 -> core:1.0 (selected)
+    - app:1.0 -> lib-a:1.0 -> core:2.0
+```
 
 ## How to verify
 
-Run `make ci` from the repository root. It runs the same gate as the factory and CI, and it must pass before a pull request.
+Run the JUnit 5 tests:
 
-## License
+```bash
+mvn test
+```
 
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+Build the command-line jar:
+
+```bash
+mvn package
+```
+
+The `MainTest` process tests build a temporary jar from the compiled classes and run it with `java -jar` to check output and exit code.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Project](docs/PROJECT.md)
+- [Security](docs/SECURITY.md)
+- [Stack](docs/STACK.md)
+- [Testing](docs/TESTING.md)
